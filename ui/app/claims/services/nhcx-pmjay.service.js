@@ -27,6 +27,9 @@ angular.module('bahmni.claims').factory('pmjayService', ['$http', function ($htt
         coverage: function (patientUuid) {
             return $http.get(baseUrl + '/pmjay/coverage/' + patientUuid);
         },
+        coverageEligibility: function (request) {
+            return $http.post(baseUrl + '/coverage_eligibility', request);
+        },
         preauthorize: function (request, files) {
             return multipart('/preauth', request, files);
         },
@@ -42,7 +45,7 @@ angular.module('bahmni.claims').factory('pmjayService', ['$http', function ($htt
         biometricInit: function (request) {
             return $http.post(baseUrl + '/pmjay/biometric/init', request);
         },
-        biometricVerify: function (request) {
+        verifyBiometric: function (request) {
             return $http.post(baseUrl + '/pmjay/biometric/verify', request);
         },
         facePidStatus: function (transactionId) {
