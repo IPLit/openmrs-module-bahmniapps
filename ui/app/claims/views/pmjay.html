@@ -58,12 +58,13 @@
         </section>
 
         <!-- PM-JAY workflow is isolated in its own controller scope. -->
-        <section class="pmjay-workflow-section" ng-controller="PmjayWorkflowController" ng-init="activeStage = 'eligibility'">
+        <section class="pmjay-workflow-section" ng-controller="PmjayWorkflowController"
+                 ng-init="activeStage = 'eligibility'">
             <div class="pmjay-heading">
                 <div>
                     <span class="nhcx-eyebrow">PM-JAY</span>
                     <h3>Claim workflow</h3>
-                    <p>Complete each stage in sequence. Package search is intentionally not included until its API contract is confirmed.</p>
+                    <p>Manage eligibility, preauthorization, enhancement and final claim submission for this visit.</p>
                 </div>
                 <span class="workflow-context-chip">
                     <i class="fa fa-shield"></i>
@@ -79,6 +80,13 @@
             </div>
             <div class="alert alert-success" ng-if="actionMessage">
                 {{ actionMessage }}
+            </div>
+            <div class="alert alert-success" ng-if="biometricMessage">
+                {{ biometricMessage }}
+            </div>
+
+            <div class="alert alert-info" ng-if="biometricCaptureMessage">
+                {{ biometricCaptureMessage }}
             </div>
 
             <nav class="pmjay-stage-nav" aria-label="PM-JAY claim stages">
@@ -118,7 +126,8 @@
                     <div>
                         <span class="stage-kicker">STAGE 01</span>
                         <h4>Beneficiary eligibility</h4>
-                        <p>Enter the available scheme identifiers and verify beneficiary eligibility for the selected visit.</p>
+                        <p>Enter the available scheme identifiers and verify beneficiary eligibility for the selected
+                            visit.</p>
                     </div>
                     <span class="stage-status-badge">First step</span>
                 </div>
@@ -176,7 +185,8 @@
                     <div>
                         <span class="stage-kicker">STAGE 02</span>
                         <h4>Preauthorization</h4>
-                        <p>Verify beneficiary presence for preauthorization, attach clinical documents, and submit the PM-JAY preauthorization request.</p>
+                        <p>Verify beneficiary presence for preauthorization, attach clinical documents, and submit the
+                            PM-JAY preauthorization request.</p>
                     </div>
                     <span class="stage-status-badge">Before treatment</span>
                 </div>
@@ -206,8 +216,8 @@
                     <button type="button"
                             class="btn btn-default"
                             ng-click="searchPackages()"
-                            ng-disabled="busy">
-                        Search Packages
+                            ng-disabled="packageBusy">
+                        {{ packageBusy ? 'Searching...' : 'Search Packages' }}
                     </button>
 
                     <div class="alert alert-danger" ng-if="packageError">
@@ -254,7 +264,8 @@
                             <h5>Beneficiary presence verification</h5>
                             <p>Complete PREAUTH authentication or submit a documented exemption.</p>
                         </div>
-                        <span class="proof-indicator" ng-if="biometricProofs.PREAUTH || biometricProofs.PREAUTH_EXEMPTION">
+                        <span class="proof-indicator"
+                              ng-if="biometricProofs.PREAUTH || biometricProofs.PREAUTH_EXEMPTION">
                             <i class="fa fa-check-circle"></i> Proof recorded
                         </span>
                     </div>
@@ -262,7 +273,7 @@
                     <div class="pmjay-field-grid verification-fields">
                         <div class="form-group">
                             <label for="preauthAuthMode">Authentication mode</label>
-                            <select id="preauthAuthMode" class="form-control" ng-model="biometric.authMode">
+                            <select id="preauthAuthMode" class="form-control" ng-model="biometricModes.PREAUTH">
                                 <option value="FINGERPRINT">Fingerprint</option>
                                 <option value="IRIS">Iris</option>
                                 <option value="FACE_AUTH">Face authentication</option>
@@ -281,7 +292,8 @@
                     <div class="face-capture-panel" ng-if="faceQrUrl">
                         <div>
                             <strong>Face authentication</strong>
-                            <p>Scan the QR code using the supported authentication app, then check the capture status.</p>
+                            <p>Scan the QR code using the supported authentication app, then check the capture
+                                status.</p>
                             <button type="button" class="btn btn-default"
                                     ng-click="checkFaceCapture()"
                                     ng-disabled="busy || biometricBusy">
@@ -291,14 +303,16 @@
                         <img ng-src="{{ faceQrUrl }}" alt="Face authentication QR code">
                     </div>
 
-                    <div class="form-group" ng-if="biometric.process === 'PREAUTH' && biometricResult && biometric.authMode !== 'FACE_AUTH'">
+                    <div class="form-group"
+                         ng-if="biometric.process === 'PREAUTH' && biometricResult && biometric.authMode !== 'FACE_AUTH'">
                         <label for="preauthPidData">Captured PID data</label>
                         <textarea id="preauthPidData" class="form-control" rows="3"
                                   ng-model="biometric.pidData"
                                   placeholder="Enter or paste captured PID data"></textarea>
                     </div>
 
-                    <div class="pmjay-field-grid" ng-if="biometric.process === 'PREAUTH' && biometricResult && biometric.authMode === 'FACE_AUTH'">
+                    <div class="pmjay-field-grid"
+                         ng-if="biometric.process === 'PREAUTH' && biometricResult && biometric.authMode === 'FACE_AUTH'">
                         <div class="form-group">
                             <label for="preauthAadhaar">Aadhaar number</label>
                             <input id="preauthAadhaar" type="password" class="form-control"
@@ -331,28 +345,30 @@
                     <div class="form-group">
                         <label for="preauthExemptionReason">Exemption reason</label>
                         <textarea id="preauthExemptionReason" class="form-control"
-                                  ng-model="exemption.reason" rows="3"></textarea>
+                                  ng-model="exemptions.PREAUTH.reason" rows="3"></textarea>
                     </div>
                     <div class="pmjay-field-grid">
                         <div class="checkbox">
-                            <label><input type="checkbox" ng-model="exemption.patientSigned"> Patient signed</label>
+                            <label><input type="checkbox" ng-model="exemptions.PREAUTH.patientSigned"> Patient signed</label>
                         </div>
                         <div class="form-group">
                             <label for="preauthRepresentative">Hospital representative</label>
                             <input id="preauthRepresentative" type="text" class="form-control"
-                                   ng-model="exemption.hospitalRepresentative">
+                                   ng-model="exemptions.PREAUTH.hospitalRepresentative">
                         </div>
                         <div class="checkbox">
-                            <label><input type="checkbox" ng-model="exemption.hospitalSigned"> Hospital representative signed</label>
+                            <label><input type="checkbox" ng-model="exemptions.PREAUTH.hospitalSigned"> Hospital representative
+                                signed</label>
                         </div>
                         <div class="form-group">
                             <label>Exemption supporting document</label>
                             <input type="file" class="form-control"
-                                   onchange="angular.element(this).scope().setExemptionFile(this)">
+                                   onchange="angular.element(this).scope().setExemptionFile(this, 'PREAUTH')">
                         </div>
                     </div>
                     <button type="button" class="btn btn-default"
-                            ng-click="biometric.process = 'PREAUTH'; uploadExemption()" ng-disabled="busy || biometricBusy">
+                            ng-click="biometric.process = 'PREAUTH'; uploadExemption('PREAUTH')"
+                            ng-disabled="busy || biometricBusy">
                         Submit exemption
                     </button>
                     <p class="proof-success" ng-if="biometricProofs.PREAUTH_EXEMPTION">
@@ -401,7 +417,8 @@
                     <div>
                         <span class="stage-kicker">STAGE 03</span>
                         <h4>Preauthorization enhancement</h4>
-                        <p>Submit a change to an existing preauthorization when additional treatment or a revised amount is required.</p>
+                        <p>Submit a change to an existing preauthorization when additional treatment or a revised amount
+                            is required.</p>
                     </div>
                     <span class="stage-status-badge">During treatment</span>
                 </div>
@@ -437,7 +454,8 @@
                     <div class="subsection-heading">
                         <div>
                             <h5>Enhancement supporting documents</h5>
-                            <p>Add documents supporting the requested change. Selected files are shared with the PM-JAY submission.</p>
+                            <p>Add documents supporting the requested change. Selected files are shared with the PM-JAY
+                                submission.</p>
                         </div>
                         <label class="document-picker">
                             <span class="btn btn-default"><i class="fa fa-paperclip"></i> Choose files</span>
@@ -451,13 +469,14 @@
                             <small>{{ file.size / 1024 | number:1 }} KB</small>
                         </div>
                     </div>
-                    <p class="field-help" ng-if="!documents.enhancement.length">No PM-JAY supporting documents selected.</p>
+                    <p class="field-help" ng-if="!documents.enhancement.length">No PM-JAY supporting documents
+                        selected.</p>
                 </div>
 
                 <div class="stage-actions">
                     <button type="button" class="btn btn-warning"
                             ng-click="submitEnhancement()"
-                            ng-disabled="busy || !model.preAuthRef || (!biometricProofs.PREAUTH && !biometricProofs.PREAUTH_EXEMPTION)">
+                            ng-disabled="busy || !$parent.selectedVisitUuid || !model.preAuthRef || (!biometricProofs.PREAUTH && !biometricProofs.PREAUTH_EXEMPTION)">
                         <i class="fa fa-level-up"></i> Submit enhancement
                     </button>
                     <button type="button" class="btn btn-default"
@@ -473,7 +492,8 @@
                     <div>
                         <span class="stage-kicker">STAGE 04</span>
                         <h4>Final claim submission</h4>
-                        <p>Complete discharge verification and submit the final PM-JAY claim against the original preauthorization.</p>
+                        <p>Complete discharge verification and submit the final PM-JAY claim against the original
+                            preauthorization.</p>
                     </div>
                     <span class="stage-status-badge">After discharge</span>
                 </div>
@@ -490,7 +510,8 @@
                             <h5>Discharge beneficiary verification</h5>
                             <p>Complete DISCHARGE authentication or submit a documented exemption.</p>
                         </div>
-                        <span class="proof-indicator" ng-if="biometricProofs.DISCHARGE || biometricProofs.DISCHARGE_EXEMPTION">
+                        <span class="proof-indicator"
+                              ng-if="biometricProofs.DISCHARGE || biometricProofs.DISCHARGE_EXEMPTION">
                             <i class="fa fa-check-circle"></i> Proof recorded
                         </span>
                     </div>
@@ -498,7 +519,7 @@
                     <div class="pmjay-field-grid verification-fields">
                         <div class="form-group">
                             <label for="dischargeAuthMode">Authentication mode</label>
-                            <select id="dischargeAuthMode" class="form-control" ng-model="biometric.authMode">
+                            <select id="dischargeAuthMode" class="form-control" ng-model="biometricModes.DISCHARGE">
                                 <option value="FINGERPRINT">Fingerprint</option>
                                 <option value="IRIS">Iris</option>
                                 <option value="FACE_AUTH">Face authentication</option>
@@ -517,7 +538,8 @@
                     <div class="face-capture-panel" ng-if="faceQrUrl">
                         <div>
                             <strong>Face authentication</strong>
-                            <p>Scan the QR code using the supported authentication app, then check the capture status.</p>
+                            <p>Scan the QR code using the supported authentication app, then check the capture
+                                status.</p>
                             <button type="button" class="btn btn-default"
                                     ng-click="checkFaceCapture()" ng-disabled="busy || biometricBusy">
                                 <span ng-if="biometricBusy">
@@ -529,14 +551,16 @@
                         <img ng-src="{{ faceQrUrl }}" alt="Face authentication QR code">
                     </div>
 
-                    <div class="form-group" ng-if="biometric.process === 'DISCHARGE' && biometricResult && biometric.authMode !== 'FACE_AUTH'">
+                    <div class="form-group"
+                         ng-if="biometric.process === 'DISCHARGE' && biometricResult && biometric.authMode !== 'FACE_AUTH'">
                         <label for="dischargePidData">Captured PID data</label>
                         <textarea id="dischargePidData" class="form-control" rows="3"
                                   ng-model="biometric.pidData"
                                   placeholder="Enter or paste captured PID data"></textarea>
                     </div>
 
-                    <div class="pmjay-field-grid" ng-if="biometric.process === 'DISCHARGE' && biometricResult && biometric.authMode === 'FACE_AUTH'">
+                    <div class="pmjay-field-grid"
+                         ng-if="biometric.process === 'DISCHARGE' && biometricResult && biometric.authMode === 'FACE_AUTH'">
                         <div class="form-group">
                             <label for="dischargeAadhaar">Aadhaar number</label>
                             <input id="dischargeAadhaar" type="password" class="form-control"
@@ -571,29 +595,27 @@
                     <p class="field-help">Provide the exemption reason and supporting details for discharge verification.</p>
                     <div class="form-group">
                         <label for="dischargeExemptionReason">Exemption reason</label>
-                        <textarea id="dischargeExemptionReason" class="form-control"
-                                  ng-model="exemption.reason" rows="3"></textarea>
+                        <textarea id="dischargeExemptionReason" class="form-control" ng-model="exemptions.DISCHARGE.reason" rows="3"></textarea>
                     </div>
                     <div class="pmjay-field-grid">
                         <div class="checkbox">
-                            <label><input type="checkbox" ng-model="exemption.patientSigned"> Patient signed</label>
+                            <label><input type="checkbox" ng-model="exemptions.DISCHARGE.patientSigned"> Patient signed</label>
                         </div>
                         <div class="form-group">
                             <label for="dischargeRepresentative">Hospital representative</label>
-                            <input id="dischargeRepresentative" type="text" class="form-control"
-                                   ng-model="exemption.hospitalRepresentative">
+                            <input id="dischargeRepresentative" type="text" class="form-control" ng-model="exemptions.DISCHARGE.hospitalRepresentative">
                         </div>
                         <div class="checkbox">
-                            <label><input type="checkbox" ng-model="exemption.hospitalSigned"> Hospital representative signed</label>
+                            <label><input type="checkbox" ng-model="exemptions.DISCHARGE.hospitalSigned"> Hospital representative signed</label>
                         </div>
                         <div class="form-group">
                             <label>Exemption supporting document</label>
-                            <input type="file" class="form-control"
-                                   onchange="angular.element(this).scope().setExemptionFile(this)">
+                            <input type="file" class="form-control" onchange="angular.element(this).scope().setExemptionFile(this, 'DISCHARGE')">
                         </div>
                     </div>
                     <button type="button" class="btn btn-default"
-                            ng-click="biometric.process = 'DISCHARGE'; uploadExemption()" ng-disabled="busy || biometricBusy">
+                            ng-click="biometric.process = 'DISCHARGE'; uploadExemption('DISCHARGE')"
+                            ng-disabled="busy || biometricBusy">
                         Submit exemption
                     </button>
                     <p class="proof-success" ng-if="biometricProofs.DISCHARGE_EXEMPTION">
@@ -619,13 +641,14 @@
                             <small>{{ file.size / 1024 | number:1 }} KB</small>
                         </div>
                     </div>
-                    <p class="field-help" ng-if="!documents.finalClaim.length">No PM-JAY supporting documents selected.</p>
+                    <p class="field-help" ng-if="!documents.finalClaim.length">No PM-JAY supporting documents
+                        selected.</p>
                 </div>
 
                 <div class="stage-actions">
                     <button type="button" class="btn btn-success"
                             ng-click="submitClaim()"
-                            ng-disabled="busy || !model.preAuthRef || (!biometricProofs.DISCHARGE && !biometricProofs.DISCHARGE_EXEMPTION)">
+                            ng-disabled="busy || !$parent.selectedVisitUuid || !model.preAuthRef || (!biometricProofs.DISCHARGE && !biometricProofs.DISCHARGE_EXEMPTION)">
                         <i class="fa fa-paper-plane"></i> Submit final PM-JAY claim
                     </button>
                 </div>
@@ -643,72 +666,72 @@
         </section>
     </div>
 
-<!--    <section class="nhcx-insurance-plan-section">-->
-<!--        <div class="nhcx-section-header">-->
-<!--            <div>-->
-<!--                <h3>Insurance Plans</h3>-->
-<!--                <p class="text-muted">Fetch insurance plan details for this patient from NHCX.</p>-->
-<!--            </div>-->
-<!--            <button type="button" class="button confirm"-->
-<!--                    ng-click="fetchInsurancePlans()"-->
-<!--                    ng-disabled="insurancePlan.submitting || insurancePlan.loading">-->
-<!--                <i class="fa fa-spinner fa-spin" ng-if="insurancePlan.submitting"></i>-->
-<!--                <i class="fa fa-shield" ng-if="!insurancePlan.submitting"></i>-->
-<!--                <span ng-if="!insurancePlan.submitting">Get Insurance Plans</span>-->
-<!--                <span ng-if="insurancePlan.submitting">Submitting...</span>-->
-<!--            </button>-->
-<!--        </div>-->
+    <!--    <section class="nhcx-insurance-plan-section">-->
+    <!--        <div class="nhcx-section-header">-->
+    <!--            <div>-->
+    <!--                <h3>Insurance Plans</h3>-->
+    <!--                <p class="text-muted">Fetch insurance plan details for this patient from NHCX.</p>-->
+    <!--            </div>-->
+    <!--            <button type="button" class="button confirm"-->
+    <!--                    ng-click="fetchInsurancePlans()"-->
+    <!--                    ng-disabled="insurancePlan.submitting || insurancePlan.loading">-->
+    <!--                <i class="fa fa-spinner fa-spin" ng-if="insurancePlan.submitting"></i>-->
+    <!--                <i class="fa fa-shield" ng-if="!insurancePlan.submitting"></i>-->
+    <!--                <span ng-if="!insurancePlan.submitting">Get Insurance Plans</span>-->
+    <!--                <span ng-if="insurancePlan.submitting">Submitting...</span>-->
+    <!--            </button>-->
+    <!--        </div>-->
 
-<!--        <div class="alert alert-success" ng-if="insurancePlan.message">{{ insurancePlan.message }}</div>-->
-<!--        <div class="alert alert-danger" ng-if="insurancePlan.error">{{ insurancePlan.error }}</div>-->
+    <!--        <div class="alert alert-success" ng-if="insurancePlan.message">{{ insurancePlan.message }}</div>-->
+    <!--        <div class="alert alert-danger" ng-if="insurancePlan.error">{{ insurancePlan.error }}</div>-->
 
-<!--        <div class="nhcx-loading" ng-if="insurancePlan.loading">-->
-<!--            <i class="fa fa-spinner fa-spin"></i> Loading insurance plan requests...-->
-<!--        </div>-->
+    <!--        <div class="nhcx-loading" ng-if="insurancePlan.loading">-->
+    <!--            <i class="fa fa-spinner fa-spin"></i> Loading insurance plan requests...-->
+    <!--        </div>-->
 
-<!--        <div class="table-responsive" ng-if="!insurancePlan.loading && insurancePlan.requests.length > 0">-->
-<!--            <table class="table table-bordered table-striped">-->
-<!--                <thead>-->
-<!--                <tr>-->
-<!--                    <th>Policy Number</th>-->
-<!--                    <th>Provider ID</th>-->
-<!--                    <th>Payer</th>-->
-<!--                    <th>Correlation ID</th>-->
-<!--                    <th>Status</th>-->
-<!--                    <th>Submitted At</th>-->
-<!--                    <th>Action</th>-->
-<!--                </tr>-->
-<!--                </thead>-->
-<!--                <tbody>-->
-<!--                <tr ng-repeat="request in insurancePlan.requests track by request.correlationId">-->
-<!--                    <td>{{ request.policyNumber || '-' }}</td>-->
-<!--                    <td>{{ request.providerId || '-' }}</td>-->
-<!--                    <td>{{ request.payerName || request.payerCode || '-' }}</td>-->
-<!--                    <td class="nhcx-correlation-id">{{ request.correlationId }}</td>-->
-<!--                    <td>-->
-<!--                            <span class="label" ng-class="getInsurancePlanStateClass(request)">-->
-<!--                                {{ getInsurancePlanStateLabel(request) }}-->
-<!--                            </span>-->
-<!--                        <div class="text-danger" ng-if="request.errorMessage">{{ request.errorMessage }}</div>-->
-<!--                    </td>-->
-<!--                    <td>{{ request.submittedAt | date:'dd-MMM-yyyy HH:mm' }}</td>-->
-<!--                    <td>-->
-<!--                        <button type="button" class="button"-->
-<!--                                ng-click="refreshInsurancePlanRequest(request)"-->
-<!--                                ng-disabled="request.refreshing">-->
-<!--                            <i class="fa fa-refresh" ng-class="{ 'fa-spin': request.refreshing }"></i>-->
-<!--                            Refresh-->
-<!--                        </button>-->
-<!--                    </td>-->
-<!--                </tr>-->
-<!--                </tbody>-->
-<!--            </table>-->
-<!--        </div>-->
+    <!--        <div class="table-responsive" ng-if="!insurancePlan.loading && insurancePlan.requests.length > 0">-->
+    <!--            <table class="table table-bordered table-striped">-->
+    <!--                <thead>-->
+    <!--                <tr>-->
+    <!--                    <th>Policy Number</th>-->
+    <!--                    <th>Provider ID</th>-->
+    <!--                    <th>Payer</th>-->
+    <!--                    <th>Correlation ID</th>-->
+    <!--                    <th>Status</th>-->
+    <!--                    <th>Submitted At</th>-->
+    <!--                    <th>Action</th>-->
+    <!--                </tr>-->
+    <!--                </thead>-->
+    <!--                <tbody>-->
+    <!--                <tr ng-repeat="request in insurancePlan.requests track by request.correlationId">-->
+    <!--                    <td>{{ request.policyNumber || '-' }}</td>-->
+    <!--                    <td>{{ request.providerId || '-' }}</td>-->
+    <!--                    <td>{{ request.payerName || request.payerCode || '-' }}</td>-->
+    <!--                    <td class="nhcx-correlation-id">{{ request.correlationId }}</td>-->
+    <!--                    <td>-->
+    <!--                            <span class="label" ng-class="getInsurancePlanStateClass(request)">-->
+    <!--                                {{ getInsurancePlanStateLabel(request) }}-->
+    <!--                            </span>-->
+    <!--                        <div class="text-danger" ng-if="request.errorMessage">{{ request.errorMessage }}</div>-->
+    <!--                    </td>-->
+    <!--                    <td>{{ request.submittedAt | date:'dd-MMM-yyyy HH:mm' }}</td>-->
+    <!--                    <td>-->
+    <!--                        <button type="button" class="button"-->
+    <!--                                ng-click="refreshInsurancePlanRequest(request)"-->
+    <!--                                ng-disabled="request.refreshing">-->
+    <!--                            <i class="fa fa-refresh" ng-class="{ 'fa-spin': request.refreshing }"></i>-->
+    <!--                            Refresh-->
+    <!--                        </button>-->
+    <!--                    </td>-->
+    <!--                </tr>-->
+    <!--                </tbody>-->
+    <!--            </table>-->
+    <!--        </div>-->
 
-<!--        <div class="empty-state" ng-if="!insurancePlan.loading && insurancePlan.requests.length === 0">-->
-<!--            No insurance plan requests have been submitted for this patient.-->
-<!--        </div>-->
-<!--    </section>-->
+    <!--        <div class="empty-state" ng-if="!insurancePlan.loading && insurancePlan.requests.length === 0">-->
+    <!--            No insurance plan requests have been submitted for this patient.-->
+    <!--        </div>-->
+    <!--    </section>-->
 
     <ng-include src="'views/claimsHistory.html'"></ng-include>
 </div>

@@ -17,7 +17,6 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
         $scope.biometric = {authMode: 'FINGERPRINT', process: 'PREAUTH'};
         $scope.biometricProofs = {};
         $scope.busy = false;
-        $scope.exemption = {reason: '', patientSigned: false, hospitalRepresentative: '', hospitalSigned: false, file: null};
         $scope.packageError = null;
         $scope.actionError = null;
         $scope.actionMessage = null;
@@ -25,32 +24,87 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
             captureMode: 'SIMULATOR',
             deviceAvailable: false
         };
-        function syncContext () {
-            var patient = $scope.patient || $scope.$parent.patient;
-            $scope.model.patientUuid =
-                $stateParams.patientUuid || $scope.$parent.patientUuid ||
-                (patient && patient.uuid) || $scope.model.patientUuid;
+        $scope.exemptions = {
+            PREAUTH: {
+                reason: '',
+                patientSigned: false,
+                hospitalRepresentative: '',
+                hospitalSigned: false,
+                file: null
+            },
+            DISCHARGE: {
+                reason: '',
+                patientSigned: false,
+                hospitalRepresentative: '',
+                hospitalSigned: false,
+                file: null
+            }
+        };
 
-            $scope.model.visitUuid = $scope.$parent.selectedVisitUuid || $scope.model.visitUuid;
-            if (patient) {
+        function syncContext () {
+            var parentScope = $scope.$parent || {};
+            var patient = $scope.patient || parentScope.patient;
+
+            $scope.model.patientUuid =
+                $stateParams.patientUuid ||
+                parentScope.patientUuid ||
+                (patient && patient.uuid) ||
+                $scope.model.patientUuid;
+
+            $scope.model.visitUuid = parentScope.selectedVisitUuid || $scope.model.visitUuid || null;
+            if (patient && $scope.getAbhaNumber) {
                 $scope.model.abhaId = $scope.getAbhaNumber(patient) || null;
             }
 
-            $scope.model.policyNumber = $scope.getPatientAttribute('Insurance Number') || null;
-            $scope.model.payerName = $scope.getPatientAttribute('Insurance Company Name') || null;
+            if ($scope.getPatientAttribute) {
+                $scope.model.policyNumber = $scope.getPatientAttribute('Insurance Number') || null;
+                $scope.model.payerName = $scope.getPatientAttribute('Insurance Company Name') || null;
+            }
+
             $scope.model.schemeCode = 'PMJAY';
+            return patient;
         }
-        $scope.$watch('$parent.selectedVisitUuid', function (visitUuid) {
-            $scope.model.visitUuid = visitUuid;
+
+        $scope.$watch('$parent.selectedVisitUuid', function (visitUuid, oldValue) {
+            $scope.model.visitUuid = visitUuid || null;
+
+            if (oldValue !== visitUuid) {
+                $scope.biometricProofs = {};
+
+                $scope.model.biometricAuthId = null;
+                $scope.model.biometricExemptionId = null;
+
+                $scope.biometricResult = null;
+                $scope.biometricVerified = false;
+                $scope.biometricMessage = null;
+                $scope.biometricError = null;
+
+                $scope.biometric.pidData = null;
+                $scope.biometric.aadhaarNumber = null;
+                $scope.biometric.mobileNumber = null;
+
+                $scope.faceQrUrl = null;
+                $scope.faceCaptureResult = null;
+            }
         });
 
         $scope.searchPackages = function () {
+            if ($scope.packageBusy) {
+                return;
+            }
+
+            $scope.packageBusy = true;
             $scope.packageError = null;
-            return pmjayService.packages($scope.packageQuery, $scope.specialtyCode)
-                .then(function (response) { $scope.packages = response.data || []; })
-                .catch(function (error) {
-                    $scope.packageError = (error.data && (error.data.message || error.data.error)) || 'Unable to retrieve PM-JAY packages';
-                });
+            $scope.packages = [];
+            return pmjayService.packages($scope.packageQuery, $scope.specialtyCode).then(function (response) {
+                $scope.packages = response.data || [];
+                return response;
+            }).catch(function (error) {
+                $scope.packageError = (error.data && (error.data.message || error.data.error)) || 'Unable to retrieve PM-JAY packages';
+                throw error;
+            }).finally(function () {
+                $scope.packageBusy = false;
+            });
         };
 
         $scope.selectPackage = function (pkg) {
@@ -72,7 +126,11 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
                 return;
             }
 
-            return submitWithProof('PREAUTH', pmjayService.coverageEligibility, []);
+            $scope.actionError = null;
+            var request = angular.copy($scope.model);
+            request.biometricAuthId = null;
+            request.biometricExemptionId = null;
+            return submit(pmjayService.coverageEligibility(request));
         };
 
         $scope.loadPreviousCoverage = function () {
@@ -103,13 +161,31 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
                 return;
             }
 
-            syncContext();
-            var patientUuid = (patient && patient.uuid) || $scope.model.patientUuid;
-            var abhaNumber = $scope.getAbhaNumber(patient);
-            var payerName = $scope.getPatientAttribute('Insurance Company Name');
+            if (process !== 'PREAUTH' && process !== 'DISCHARGE') {
+                $scope.biometricError = 'Invalid biometric process.';
+                return;
+            }
 
+            patient = patient || $scope.patient || $scope.$parent.patient;
+            syncContext();
+            var authMode = $scope.biometricModes[process];
+            var patientUuid = $scope.model.patientUuid;
+            var abhaNumber = patient && $scope.getAbhaNumber
+                ? $scope.getAbhaNumber(patient)
+                : $scope.model.abhaId;
+
+            var payerName = $scope.model.payerName;
             if (!patientUuid) {
                 $scope.biometricError = 'Patient information is not available.';
+                return;
+            }
+            if (!$scope.model.visitUuid) {
+                $scope.biometricError = 'Please select a visit first.';
+                return;
+            }
+
+            if (!authMode) {
+                $scope.biometricError = 'Please select an authentication mode.';
                 return;
             }
 
@@ -118,26 +194,44 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
                 return;
             }
 
+            $scope.biometric.process = process;
+            $scope.biometric.authMode = authMode;
+            $scope.biometricResult = null;
+            $scope.biometricVerified = false;
+            $scope.biometric.pidData = null;
+            $scope.biometric.aadhaarNumber = null;
+            $scope.biometric.mobileNumber = null;
+            $scope.biometric.captureStatus = 'NOT_STARTED';
+            $scope.biometric.isSimulated = false;
+            $scope.faceQrUrl = null;
+            $scope.faceCaptureResult = null;
+            $scope.biometricError = null;
+            $scope.biometricMessage = null;
+            $scope.biometricCaptureMessage = null;
+
             var request = {
                 patientUuid: patientUuid,
+                visitUuid: $scope.model.visitUuid,
                 abhaNumber: abhaNumber,
                 payerName: payerName || null,
                 payerCode: null,
                 process: process,
-                authMode: $scope.biometric.authMode
+                authMode: authMode
             };
 
-            $scope.biometric.process = process;
-            $scope.biometricResult = null;
-            $scope.faceQrUrl = null;
-            $scope.biometricError = null;
-
+            $scope.biometricBusy = true;
             return pmjayService.biometricInit(request).then(function (response) {
                 $scope.biometricResult = response.data;
-                if (response.data.qrUrl) {
+                if (response.data && response.data.qrUrl) {
                     $scope.faceQrUrl = response.data.qrUrl;
                 }
-            }).catch(showBiometricError);
+                return response;
+            }).catch(function (error) {
+                showBiometricError(error);
+                throw error;
+            }).finally(function () {
+                $scope.biometricBusy = false;
+            });
         };
 
         $scope.captureBiometric = function (type) {
@@ -196,34 +290,48 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
                 $scope.biometricBusy = false;
             });
         };
+
         $scope.verifyBiometric = function () {
             if ($scope.biometricBusy || $scope.busy) {
                 return;
             }
-            // Prevent duplicate requests
-            if ($scope.biometricBusy) {
+            syncContext();
+            if (!$scope.model.visitUuid) {
+                $scope.biometricError = 'Please select a visit first.';
                 return;
             }
-
-            if (!$scope.biometricResult || !$scope.biometricResult.transactionId) {
+            if (!$scope.biometricResult ||
+                !$scope.biometricResult.transactionId) {
                 $scope.biometricError = 'Start biometric authentication first.';
                 return;
             }
 
-            if ($scope.biometric.authMode !== 'FACE_AUTH' && !$scope.biometric.pidData) {
+            var process = $scope.biometric.process;
+            var authMode = $scope.biometricModes[process];
+            if (!process || !authMode) {
+                $scope.biometricError = 'Invalid biometric process or authentication mode.';
+                return;
+            }
+            $scope.biometric.authMode = authMode;
+            if (authMode !== 'FACE_AUTH' && !$scope.biometric.pidData) {
                 $scope.biometricError = 'Biometric PID data is required.';
+                return;
+            }
+
+            if (authMode === 'FACE_AUTH' && (!$scope.faceCaptureResult || $scope.faceCaptureResult.status !== 'SUCCESS')) {
+                $scope.biometricError = 'Complete face capture successfully before verification.';
                 return;
             }
 
             $scope.biometricBusy = true;
             $scope.biometricError = null;
             $scope.biometricMessage = null;
-
             var payload = {
                 transactionId: $scope.biometricResult.transactionId,
                 patientUuid: $scope.model.patientUuid,
-                process: $scope.biometric.process,
-                authMode: $scope.biometric.authMode,
+                visitUuid: $scope.model.visitUuid,
+                process: process,
+                authMode: authMode,
                 pidData: $scope.biometric.pidData
             };
 
@@ -232,47 +340,64 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
                 if (!result || !result.id) {
                     throw new Error('Biometric verification did not return an authentication ID.');
                 }
-
-                var process = $scope.biometric.process;
                 $scope.biometricProofs[process] = result.id;
-                // Remove an older exemption if genuine authentication succeeds.
                 delete $scope.biometricProofs[process + '_EXEMPTION'];
                 $scope.model.biometricAuthId = result.id;
                 $scope.model.biometricExemptionId = null;
-                $scope.biometricMessage = 'Biometric authentication successful.';
                 $scope.biometricVerified = true;
+                $scope.biometricMessage = process + ' biometric authentication successful.';
                 return response;
             }).catch(function (error) {
                 $scope.biometricVerified = false;
-                $scope.biometricError = error.data && error.data.message
-                    ? error.data.message
-                    : error.message ||
-                    'Biometric verification failed.';
+                showBiometricError(error);
                 throw error;
             }).finally(function () {
                 $scope.biometricBusy = false;
             });
         };
 
-        $scope.uploadExemption = function () {
-            syncContext();
+        $scope.uploadExemption = function (process) {
+            if ($scope.biometricBusy || $scope.busy) {
+                return;
+            }
 
+            if (process !== 'PREAUTH' && process !== 'DISCHARGE') {
+                $scope.biometricError = 'Invalid exemption process.';
+                return;
+            }
+
+            syncContext();
+            var exemption = $scope.exemptions[process];
             if (!$scope.model.patientUuid) {
                 $scope.biometricError = 'Patient information is required.';
                 return;
             }
 
-            if (!$scope.exemption.reason || !$scope.exemption.reason.trim()) {
+            if (!$scope.model.visitUuid) {
+                $scope.biometricError = 'Please select a visit.';
+                return;
+            }
+            if (!exemption || !exemption.reason || !exemption.reason.trim()) {
                 $scope.biometricError = 'Please enter the exemption reason.';
                 return;
             }
 
-            if (!$scope.exemption.hospitalRepresentative || !$scope.exemption.hospitalRepresentative.trim()) {
+            if (!exemption.patientSigned) {
+                $scope.biometricError = 'Patient signature is required.';
+                return;
+            }
+
+            if (!exemption.hospitalRepresentative || !exemption.hospitalRepresentative.trim()) {
                 $scope.biometricError = 'Please enter the hospital representative.';
                 return;
             }
 
-            if (!$scope.exemption.file) {
+            if (!exemption.hospitalSigned) {
+                $scope.biometricError = 'Hospital representative signature is required.';
+                return;
+            }
+
+            if (!exemption.file) {
                 $scope.biometricError = 'Please attach the exemption supporting document.';
                 return;
             }
@@ -280,30 +405,41 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
             var data = {
                 patientUuid: $scope.model.patientUuid,
                 visitUuid: $scope.model.visitUuid,
-                process: $scope.biometric.process,
-                reason: $scope.exemption.reason,
-                patientSigned: $scope.exemption.patientSigned,
-                hospitalRepresentative: $scope.exemption.hospitalRepresentative,
-                hospitalSigned: $scope.exemption.hospitalSigned
+                process: process,
+                reason: exemption.reason.trim(),
+                patientSigned: true,
+                hospitalRepresentative: exemption.hospitalRepresentative.trim(),
+                hospitalSigned: true
             };
 
             $scope.biometricBusy = true;
-            return pmjayService.uploadBiometricExemption(data, $scope.exemption.file).then(function (response) {
-                var id = response.data.id;
-                var process = $scope.biometric.process;
+            $scope.biometricError = null;
+            $scope.biometricMessage = null;
+            return pmjayService.uploadBiometricExemption(data, exemption.file).then(function (response) {
+                var id = response.data && response.data.id;
+                if (!id) {
+                    throw new Error('Exemption response did not contain an ID.');
+                }
+
                 $scope.biometricProofs[process + '_EXEMPTION'] = id;
                 delete $scope.biometricProofs[process];
-                $scope.model.biometricExemptionId = id;
                 $scope.model.biometricAuthId = null;
-                $scope.actionMessage = 'Biometric exemption submitted successfully.';
-            }).catch(showBiometricError)
-            .finally(function () {
+                $scope.model.biometricExemptionId = id;
+                $scope.biometric.process = process;
+                $scope.biometricMessage = process + ' biometric exemption recorded successfully.';
+                return response;
+            }).catch(function (error) {
+                showBiometricError(error);
+                throw error;
+            }).finally(function () {
                 $scope.biometricBusy = false;
             });
         };
 
-        $scope.setExemptionFile = function (element) {
-            $scope.$apply(function () { $scope.exemption = $scope.exemption || {}; $scope.exemption.file = element.files[0]; });
+        $scope.setExemptionFile = function (element, process) {
+            $scope.$apply(function () {
+                $scope.exemptions[process].file = element.files && element.files[0] ? element.files[0] : null;
+            });
         };
 
         $scope.addFiles = function (element, stage) {
@@ -315,29 +451,79 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
         };
 
         function submit (promise) {
+            if ($scope.busy) {
+                return;
+            }
+
             $scope.busy = true;
             $scope.error = null;
             $scope.actionError = null;
             return promise.then(function (response) {
                 $scope.result = response.data;
-                if (response.data && response.data.correlationId) poll(response.data.correlationId);
-                return {success: true, data: response.data};
+                if (response.data && response.data.correlationId) {
+                    poll(response.data.correlationId);
+                }
+                return {
+                    success: true,
+                    data: response.data
+                };
             }).catch(function (error) {
-                $scope.error = (error.data && (error.data.error || error.data.message)) || 'PM-JAY request failed';
-                $scope.actionError = $scope.error;
-                return {success: false, error: error};
-            }).finally(function () { $scope.busy = false; });
+                var message = (error.data && (error.data.error || error.data.message)) || error.message || 'PM-JAY request failed';
+                $scope.error = message;
+                $scope.actionError = message;
+                return {
+                    success: false,
+                    error: error
+                };
+            }).finally(function () {
+                $scope.busy = false;
+            });
+        }
+
+        function poll (correlationId) {
+            var attempts = 0;
+            var maxAttempts = 30;
+            var timer = $interval(function () {
+                attempts++;
+                pmjayService.tracking(correlationId).then(function (response) {
+                    $scope.tracking = response.data;
+
+                    if (!response.data ||
+                        response.data.completedAt ||
+                        response.data.claimState === 'ERROR' ||
+                        response.data.requestState === 'ERROR' ||
+                        attempts >= maxAttempts) {
+                        $interval.cancel(timer);
+                    }
+                }).catch(function () {
+                    if (attempts >= maxAttempts) {
+                        $interval.cancel(timer);
+                    }
+                });
+            }, 5000);
         }
 
         function submitWithProof (process, submitFunction, files) {
             syncContext();
-
             $scope.actionError = null;
             $scope.actionMessage = null;
 
+            if (!$scope.model.patientUuid) {
+                $scope.actionError = 'Patient information is required.';
+                return;
+            }
+
+            if (!$scope.model.visitUuid) {
+                $scope.actionError = 'Please select a visit.';
+                return;
+            }
+
             var authId = $scope.biometricProofs[process] || null;
-            var exemptionId =
-                $scope.biometricProofs[process + '_EXEMPTION'] || null;
+            var exemptionId = $scope.biometricProofs[process + '_EXEMPTION'] || null;
+            if (authId && exemptionId) {
+                $scope.actionError = 'Use either biometric authentication or biometric exemption, not both.';
+                return;
+            }
 
             if (!authId && !exemptionId) {
                 $scope.actionError = process === 'PREAUTH'
@@ -348,18 +534,15 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
 
             $scope.model.biometricAuthId = authId;
             $scope.model.biometricExemptionId = exemptionId;
-
-            return submit(submitFunction($scope.model, files || [])).then(function (outcome) {
+            var request = angular.copy($scope.model);
+            return submit(submitFunction(request, files || [])).then(function (outcome) {
                 if (!outcome || !outcome.success) {
                     return outcome;
                 }
-
                 $scope.actionMessage = 'PM-JAY request submitted. Check tracking for the final outcome.';
-
                 if (submitFunction === pmjayService.preauthorize && outcome.data && outcome.data.preAuthRef) {
                     $scope.model.preAuthRef = outcome.data.preAuthRef;
                 }
-
                 return outcome;
             });
         }
