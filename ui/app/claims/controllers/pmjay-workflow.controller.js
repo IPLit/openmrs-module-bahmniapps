@@ -9,6 +9,26 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
             enhancement: [],
             finalClaim: []
         };
+        $scope.model = {
+            patientUuid: $stateParams.patientUuid,
+            schemeCode: 'PMJAY',
+            documentMetadata: [],
+            items: [],
+            totalAmount: 0
+        };
+
+        $scope.preAuthResolution = {
+            visible: false,
+            status: null,
+            reasons: [],
+            rawResponse: null,
+            lastCorrelationId: null
+        };
+
+        $scope.lastSubmittedStage = null;
+        $scope.billingEditor = {
+            newItem: {}
+        };
         $scope.biometricBusy = false;
         $scope.biometricModes = {
             PREAUTH: 'FINGERPRINT',
@@ -145,14 +165,20 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
         };
 
         $scope.submitPreauth = function () {
+            $scope.lastSubmittedStage = 'PREAUTH';
+            recalculateBillingTotal();
             return submitWithProof('PREAUTH', pmjayService.preauthorize, $scope.documents.preauth);
         };
 
         $scope.submitEnhancement = function () {
+            $scope.lastSubmittedStage = 'ENHANCEMENT';
+            recalculateBillingTotal();
             return submitWithProof('PREAUTH', pmjayService.enhance, $scope.documents.enhancement);
         };
 
         $scope.submitClaim = function () {
+            $scope.lastSubmittedStage = 'FINAL_CLAIM';
+            recalculateBillingTotal();
             return submitWithProof('DISCHARGE', pmjayService.submitClaim, $scope.documents.finalClaim);
         };
 
@@ -450,6 +476,184 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
             });
         };
 
+        function toAmount (value) {
+            var amount = Number(value);
+            return isFinite(amount) ? amount : 0;
+        }
+
+        function recalculateBillingTotal () {
+            var items = $scope.model.items || [];
+
+            angular.forEach(items, function (item) {
+                item.price = toAmount(item.price);
+                item.quantity = toAmount(item.quantity);
+                item.amount = Number((item.price * item.quantity).toFixed(2));
+            });
+
+            $scope.model.totalAmount = Number(
+                items.reduce(function (total, item) {
+                    return total + toAmount(item.amount);
+                }, 0).toFixed(2)
+            );
+        }
+
+        $scope.addBillingItem = function () {
+            var item = $scope.billingEditor.newItem || {};
+            if (!item.serviceName || !item.serviceName.trim()) {
+                $scope.actionError = 'Please enter the billing item name.';
+                return;
+            }
+            if (toAmount(item.price) < 0 || toAmount(item.quantity) <= 0) {
+                $scope.actionError = 'Enter a valid price and quantity.';
+                return;
+            }
+
+            var price = toAmount(item.price);
+            var quantity = toAmount(item.quantity);
+
+            $scope.model.items.push({
+                serviceCode: item.serviceCode || 'other-charges',
+                serviceName: item.serviceName.trim(),
+                billablePeriodStart: $scope.model.billablePeriodStart || null,
+                billablePeriodEnd: $scope.model.billablePeriodEnd || null,
+                price: price,
+                quantity: quantity,
+                amount: Number((price * quantity).toFixed(2))
+            });
+
+            $scope.billingEditor.newItem = {};
+            $scope.actionError = null;
+            recalculateBillingTotal();
+        };
+
+        $scope.removeBillingItem = function (index) {
+            if (index < 0 || index >= $scope.model.items.length) {
+                return;
+            }
+
+            $scope.model.items.splice(index, 1);
+            recalculateBillingTotal();
+        };
+
+        $scope.updateBillingItem = function (item) {
+            if (!item) {
+                return;
+            }
+
+            item.price = toAmount(item.price);
+            item.quantity = toAmount(item.quantity);
+            item.amount = Number(
+                (item.price * item.quantity).toFixed(2)
+            );
+
+            recalculateBillingTotal();
+        };
+
+        $scope.getBillingTotal = function () {
+            recalculateBillingTotal();
+            return $scope.model.totalAmount;
+        };
+
+        function extractFailureReasons (response) {
+            var reasons = [];
+            if (!response) {
+                return reasons;
+            }
+
+            function addReason (value) {
+                if (!value) {
+                    return;
+                }
+
+                if (angular.isString(value)) {
+                    reasons.push(value);
+                    return;
+                }
+
+                if (angular.isArray(value)) {
+                    angular.forEach(value, addReason);
+                    return;
+                }
+
+                if (angular.isObject(value)) {
+                    var message = value.message ||
+                        value.reason ||
+                        value.description ||
+                        value.details ||
+                        value.display;
+
+                    if (message) {
+                        reasons.push(message);
+                    }
+                }
+            }
+
+            // Common response shapes. The raw payer response is retained
+            // separately so that an unrecognised shape is not discarded.
+            addReason(response.error);
+            addReason(response.message);
+            addReason(response.reason);
+            addReason(response.reasons);
+            addReason(response.errors);
+            addReason(response.errorDetails);
+            addReason(response.failureReason);
+            addReason(response.statusReason);
+
+            if (response.response) {
+                addReason(response.response.error);
+                addReason(response.response.message);
+                addReason(response.response.reason);
+                addReason(response.response.errors);
+            }
+
+            return reasons.filter(function (value, index, array) {
+                return value && array.indexOf(value) === index;
+            });
+        }
+
+        function updatePreauthResolution (response) {
+            if (!response) {
+                return;
+            }
+
+            var state = (
+                response.claimState ||
+                response.requestState ||
+                response.status ||
+                ''
+            ).toString().toUpperCase();
+
+            var failed = state === 'ERROR' ||
+                state === 'REJECTED' ||
+                state === 'FAILED' ||
+                state === 'DENIED';
+
+            $scope.preAuthResolution.rawResponse = response;
+            $scope.preAuthResolution.status = state;
+            $scope.preAuthResolution.reasons = extractFailureReasons(response);
+            $scope.preAuthResolution.lastCorrelationId =
+                response.correlationId || $scope.preAuthResolution.lastCorrelationId;
+
+            $scope.preAuthResolution.visible = failed;
+
+            if (failed) {
+                $scope.actionMessage = null;
+                $scope.actionError = 'Preauthorization requires attention. Review the payer response below.';
+            }
+        }
+
+        $scope.openPreauthResolution = function () {
+            $scope.preAuthResolution.visible = true;
+            $scope.activeStage = 'preauth';
+        };
+
+        $scope.clearPreauthResolution = function () {
+            $scope.preAuthResolution.visible = false;
+            $scope.preAuthResolution.reasons = [];
+            $scope.preAuthResolution.rawResponse = null;
+            $scope.preAuthResolution.status = null;
+        };
+
         function submit (promise) {
             if ($scope.busy) {
                 return;
@@ -458,19 +662,37 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
             $scope.busy = true;
             $scope.error = null;
             $scope.actionError = null;
+
             return promise.then(function (response) {
                 $scope.result = response.data;
+
+                if ($scope.lastSubmittedStage === 'PREAUTH') {
+                    updatePreauthResolution(response.data);
+                }
+
                 if (response.data && response.data.correlationId) {
                     poll(response.data.correlationId);
                 }
+
                 return {
                     success: true,
                     data: response.data
                 };
             }).catch(function (error) {
-                var message = (error.data && (error.data.error || error.data.message)) || error.message || 'PM-JAY request failed';
+                var message = (error.data &&
+                        (error.data.error || error.data.message)) ||
+                    error.message ||
+                    'PM-JAY request failed';
+
                 $scope.error = message;
                 $scope.actionError = message;
+
+                if ($scope.lastSubmittedStage === 'PREAUTH') {
+                    updatePreauthResolution(error.data || {
+                        message: message
+                    });
+                }
+
                 return {
                     success: false,
                     error: error
@@ -487,11 +709,15 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
                 attempts++;
                 pmjayService.tracking(correlationId).then(function (response) {
                     $scope.tracking = response.data;
-
+                    if ($scope.lastSubmittedStage === 'PREAUTH') {
+                        updatePreauthResolution(response.data);
+                    }
                     if (!response.data ||
                         response.data.completedAt ||
                         response.data.claimState === 'ERROR' ||
                         response.data.requestState === 'ERROR' ||
+                        response.data.claimState === 'REJECTED' ||
+                        response.data.requestState === 'REJECTED' ||
                         attempts >= maxAttempts) {
                         $interval.cancel(timer);
                     }
@@ -549,16 +775,5 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
 
         function showBiometricError (error) {
             $scope.biometricError = (error.data && (error.data.error || error.data.message)) || 'Biometric authentication failed';
-        }
-
-        function poll (correlationId) {
-            var attempts = 0;
-            var timer = $interval(function () {
-                attempts++;
-                pmjayService.tracking(correlationId).then(function (response) {
-                    $scope.tracking = response.data;
-                    if (response.data.completedAt || response.data.claimState === 'ERROR' || attempts >= 30) $interval.cancel(timer);
-                });
-            }, 5000);
         }
     }]);

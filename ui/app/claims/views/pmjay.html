@@ -341,7 +341,8 @@
 
                 <details class="exemption-panel">
                     <summary>Use biometric exemption</summary>
-                    <p class="field-help">Use only where biometric authentication cannot be completed, and provide the required supporting details.</p>
+                    <p class="field-help">Use only where biometric authentication cannot be completed, and provide the
+                        required supporting details.</p>
                     <div class="form-group">
                         <label for="preauthExemptionReason">Exemption reason</label>
                         <textarea id="preauthExemptionReason" class="form-control"
@@ -349,7 +350,8 @@
                     </div>
                     <div class="pmjay-field-grid">
                         <div class="checkbox">
-                            <label><input type="checkbox" ng-model="exemptions.PREAUTH.patientSigned"> Patient signed</label>
+                            <label><input type="checkbox" ng-model="exemptions.PREAUTH.patientSigned"> Patient
+                                signed</label>
                         </div>
                         <div class="form-group">
                             <label for="preauthRepresentative">Hospital representative</label>
@@ -357,7 +359,8 @@
                                    ng-model="exemptions.PREAUTH.hospitalRepresentative">
                         </div>
                         <div class="checkbox">
-                            <label><input type="checkbox" ng-model="exemptions.PREAUTH.hospitalSigned"> Hospital representative
+                            <label><input type="checkbox" ng-model="exemptions.PREAUTH.hospitalSigned"> Hospital
+                                representative
                                 signed</label>
                         </div>
                         <div class="form-group">
@@ -375,6 +378,112 @@
                         <i class="fa fa-check-circle"></i> Preauthorization exemption recorded
                     </p>
                 </details>
+
+                <div class="pmjay-documents-panel">
+                    <div class="subsection-heading">
+                        <div>
+                            <h5>Preauthorization billing items</h5>
+                            <p>Review the charges included in the preauthorization request.
+                                You can add, edit or remove billing items.</p>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive" ng-if="model.items.length">
+                        <table class="table table-bordered table-striped">
+                            <thead>
+                            <tr>
+                                <th>Service</th>
+                                <th>Service Code</th>
+                                <th>Unit Price</th>
+                                <th>Quantity</th>
+                                <th>Amount</th>
+                                <th>Action</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr ng-repeat="item in model.items track by $index">
+                                <td>
+                                    <input type="text" class="form-control" ng-model="item.serviceName"
+                                           ng-change="updateBillingItem(item)">
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" ng-model="item.serviceCode">
+                                </td>
+                                <td>
+                                    <input type="number" min="0" step="0.01" class="form-control" ng-model="item.price"
+                                           ng-change="updateBillingItem(item)">
+                                </td>
+                                <td>
+                                    <input type="number" min="1" step="1" class="form-control" ng-model="item.quantity"
+                                           ng-change="updateBillingItem(item)">
+                                </td>
+                                <td>{{ item.amount | number:2 }}</td>
+                                <td>
+                                    <button type="button" class="btn btn-danger btn-sm"
+                                            ng-click="removeBillingItem($index)">
+                                        Remove
+                                    </button>
+                                </td>
+                            </tr>
+                            </tbody>
+                            <tfoot>
+                            <tr>
+                                <th colspan="4" class="text-right">Total Amount</th>
+                                <th colspan="2">
+                                    {{ getBillingTotal() | number:2 }}
+                                </th>
+                            </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <p class="field-help" ng-if="!model.items.length">
+                        No billing items are available. Add the required charges below.
+                    </p>
+
+                    <div class="pmjay-field-grid">
+                        <div class="form-group">
+                            <label>Service Name</label>
+                            <input type="text" class="form-control" ng-model="billingEditor.newItem.serviceName"
+                                   placeholder="e.g. Room Charges">
+                        </div>
+
+                        <div class="form-group">
+                            <label>Service Code</label>
+                            <select class="form-control" ng-model="billingEditor.newItem.serviceCode">
+                                <option value="room-charges">Room Charges</option>
+                                <option value="ot-charges">OT Charges</option>
+                                <option value="icu-charges">ICU Charges</option>
+                                <option value="investigation-charges">Investigation Charges</option>
+                                <option value="pharmacy-charges">Pharmacy</option>
+                                <option value="consultation-charges">Consultation</option>
+                                <option value="procedure-charges">Procedure</option>
+                                <option value="nursing-charges">Nursing Charges</option>
+                                <option value="implant-charges">Implant Charges</option>
+                                <option value="anaesthesia-charges">Anaesthesia Charges</option>
+                                <option value="ambulance-charges">Ambulance Charges</option>
+                                <option value="diet-charges">Diet Charges</option>
+                                <option value="other-charges">Other Charges</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Unit Price</label>
+                            <input type="number" min="0" step="0.01" class="form-control"
+                                   ng-model="billingEditor.newItem.price">
+                        </div>
+
+                        <div class="form-group">
+                            <label>Quantity</label>
+                            <input type="number" min="1" step="1" class="form-control"
+                                   ng-model="billingEditor.newItem.quantity">
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn btn-default" ng-click="addBillingItem()">
+                        <i class="fa fa-plus"></i> Add Billing Item
+                    </button>
+                </div>
 
                 <div class="pmjay-documents-panel">
                     <div class="subsection-heading">
@@ -398,6 +507,66 @@
                     <p class="field-help" ng-if="!documents.preauth.length">No PM-JAY supporting documents selected.</p>
                 </div>
 
+                <div class="pmjay-result-panel" ng-if="preAuthResolution.visible">
+
+                    <div class="result-panel-heading">
+                        <strong>Preauthorization requires resolution</strong>
+                        <span class="text-danger">
+                            {{ preAuthResolution.status }}
+                        </span>
+                    </div>
+
+                    <div class="alert alert-warning">
+                        The payer response indicates that this preauthorization
+                        requires attention. Review the response and correct the
+                        relevant request details before resubmission.
+                    </div>
+
+                    <div ng-if="preAuthResolution.reasons.length">
+                        <h5>Failure reasons / payer remarks</h5>
+                        <ul>
+                            <li ng-repeat="reason in preAuthResolution.reasons track by $index">
+                                {{ reason }}
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div ng-if="!preAuthResolution.reasons.length">
+                        <p class="field-help">
+                            No structured failure reason was found in the response.
+                            Review the raw response below.
+                        </p>
+                    </div>
+
+                    <details>
+                        <summary>View complete payer response</summary>
+                        <pre>{{ preAuthResolution.rawResponse | json }}</pre>
+                    </details>
+
+                    <div class="stage-note">
+                        <i class="fa fa-info-circle"></i>
+                        <span>
+                            Update the billing items, package information or other
+                            request details as instructed by the payer.
+                        </span>
+                    </div>
+
+                    <div class="stage-actions">
+                        <button type="button" class="btn btn-default" ng-click="clearPreauthResolution()">
+                            Close resolution panel
+                        </button>
+
+                        <button type="button" class="btn btn-primary"
+                            ng-click="submitPreauth()"
+                            ng-disabled="busy || !$parent.selectedVisitUuid ||
+                                (!biometricProofs.PREAUTH &&
+                                !biometricProofs.PREAUTH_EXEMPTION)">
+                            <i class="fa fa-refresh"></i>
+                            Submit corrected preauthorization
+                        </button>
+                    </div>
+                </div>
+
                 <div class="stage-actions">
                     <button type="button" class="btn btn-primary"
                             ng-click="submitPreauth()"
@@ -411,7 +580,6 @@
                 </div>
             </section>
 
-            <!-- STAGE 3: ENHANCEMENT -->
             <section class="pmjay-stage-panel" ng-show="activeStage === 'enhancement'">
                 <div class="stage-panel-heading">
                     <div>
@@ -440,6 +608,101 @@
                               placeholder="Explain why the preauthorization needs to be enhanced"></textarea>
                 </div>
 
+                <div class="pmjay-documents-panel">
+                    <div class="subsection-heading">
+                        <div>
+                            <h5>Enhancement billing items</h5>
+                            <p>
+                                Add or revise charges associated with this enhancement.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive" ng-if="model.items.length">
+                        <table class="table table-bordered table-striped">
+                            <thead>
+                            <tr>
+                                <th>Service</th>
+                                <th>Code</th>
+                                <th>Unit Price</th>
+                                <th>Quantity</th>
+                                <th>Amount</th>
+                                <th>Action</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr ng-repeat="item in model.items track by $index">
+                                <td>
+                                    <input class="form-control" ng-model="item.serviceName" ng-change="updateBillingItem(item)">
+                                </td>
+                                <td>
+                                    <input class="form-control" ng-model="item.serviceCode">
+                                </td>
+                                <td>
+                                    <input type="number" min="0" step="0.01" class="form-control" ng-model="item.price" ng-change="updateBillingItem(item)">
+                                </td>
+                                <td>
+                                    <input type="number" min="1" class="form-control" ng-model="item.quantity" ng-change="updateBillingItem(item)">
+                                </td>
+                                <td>{{ item.amount | number:2 }}</td>
+                                <td>
+                                    <button type="button" class="btn btn-danger btn-sm" ng-click="removeBillingItem($index)">
+                                        Remove
+                                    </button>
+                                </td>
+                            </tr>
+                            </tbody>
+                            <tfoot>
+                            <tr>
+                                <th colspan="4" class="text-right">Total</th>
+                                <th colspan="2">
+                                    {{ getBillingTotal() | number:2 }}
+                                </th>
+                            </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <div class="pmjay-field-grid">
+                        <div class="form-group">
+                            <label>Service Name</label>
+                            <input class="form-control" ng-model="billingEditor.newItem.serviceName">
+                        </div>
+
+                        <div class="form-group">
+                            <label>Service Code</label>
+                            <select class="form-control" ng-model="billingEditor.newItem.serviceCode">
+                                <option value="room-charges">Room Charges</option>
+                                <option value="ot-charges">OT Charges</option>
+                                <option value="icu-charges">ICU Charges</option>
+                                <option value="investigation-charges">Investigation Charges</option>
+                                <option value="pharmacy-charges">Pharmacy</option>
+                                <option value="consultation-charges">Consultation</option>
+                                <option value="procedure-charges">Procedure</option>
+                                <option value="nursing-charges">Nursing Charges</option>
+                                <option value="implant-charges">Implant Charges</option>
+                                <option value="anaesthesia-charges">Anaesthesia Charges</option>
+                                <option value="ambulance-charges">Ambulance Charges</option>
+                                <option value="diet-charges">Diet Charges</option>
+                                <option value="other-charges">Other Charges</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label>Unit Price</label>
+                            <input type="number" min="0" step="0.01" class="form-control" ng-model="billingEditor.newItem.price">
+                        </div>
+
+                        <div class="form-group">
+                            <label>Quantity</label>
+                            <input type="number" min="1" class="form-control" ng-model="billingEditor.newItem.quantity">
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn btn-default" ng-click="addBillingItem()">
+                        <i class="fa fa-plus"></i> Add Enhancement Item
+                    </button>
+                </div>
                 <div class="proof-summary">
                     <i class="fa fa-shield"></i>
                     <span ng-if="biometricProofs.PREAUTH || biometricProofs.PREAUTH_EXEMPTION">
@@ -454,8 +717,7 @@
                     <div class="subsection-heading">
                         <div>
                             <h5>Enhancement supporting documents</h5>
-                            <p>Add documents supporting the requested change. Selected files are shared with the PM-JAY
-                                submission.</p>
+                            <p>Add documents supporting the requested change. Selected files are shared with the PM-JAY submission.</p>
                         </div>
                         <label class="document-picker">
                             <span class="btn btn-default"><i class="fa fa-paperclip"></i> Choose files</span>
@@ -592,10 +854,12 @@
 
                 <details class="exemption-panel">
                     <summary>Use biometric exemption for discharge</summary>
-                    <p class="field-help">Provide the exemption reason and supporting details for discharge verification.</p>
+                    <p class="field-help">Provide the exemption reason and supporting details for discharge
+                        verification.</p>
                     <div class="form-group">
                         <label for="dischargeExemptionReason">Exemption reason</label>
-                        <textarea id="dischargeExemptionReason" class="form-control" ng-model="exemptions.DISCHARGE.reason" rows="3"></textarea>
+                        <textarea id="dischargeExemptionReason" class="form-control"
+                                  ng-model="exemptions.DISCHARGE.reason" rows="3"></textarea>
                     </div>
                     <div class="pmjay-field-grid">
                         <div class="checkbox">
@@ -603,14 +867,17 @@
                         </div>
                         <div class="form-group">
                             <label for="dischargeRepresentative">Hospital representative</label>
-                            <input id="dischargeRepresentative" type="text" class="form-control" ng-model="exemptions.DISCHARGE.hospitalRepresentative">
+                            <input id="dischargeRepresentative" type="text" class="form-control"
+                                   ng-model="exemptions.DISCHARGE.hospitalRepresentative">
                         </div>
                         <div class="checkbox">
-                            <label><input type="checkbox" ng-model="exemptions.DISCHARGE.hospitalSigned"> Hospital representative signed</label>
+                            <label><input type="checkbox" ng-model="exemptions.DISCHARGE.hospitalSigned"> Hospital
+                                representative signed</label>
                         </div>
                         <div class="form-group">
                             <label>Exemption supporting document</label>
-                            <input type="file" class="form-control" onchange="angular.element(this).scope().setExemptionFile(this, 'DISCHARGE')">
+                            <input type="file" class="form-control"
+                                   onchange="angular.element(this).scope().setExemptionFile(this, 'DISCHARGE')">
                         </div>
                     </div>
                     <button type="button" class="btn btn-default"
