@@ -15,7 +15,6 @@ angular.module('bahmni.claims')
         $scope.submittingClaim = false;
         $scope.preAuthError = null;
         $scope.claimError = null;
-
         $scope.documentCategories = [
             {
                 code: 'DIA',
@@ -63,34 +62,40 @@ angular.module('bahmni.claims')
         };
 
         $scope.fetchInsurancePlans = function () {
-            if (!$stateParams.patientUuid) {
+            if (!$scope.patientUuid) {
                 $scope.insurancePlan.error = 'Patient UUID is not available.';
                 return;
             }
-            $scope.insurancePlan.submitting = true;
-            $scope.insurancePlan.message = null;
-            $scope.insurancePlan.error = null;
 
-            nhcxService.fetchInsurancePlans($stateParams.patientUuid)
-                .then(function (response) {
-                    var result = response.data || {};
-                    $scope.insurancePlan.message = result.message || 'Insurance plan request submitted successfully.';
-                    $scope.insurancePlan.selectedRequest = result;
-                    return $scope.loadInsurancePlanRequests();
-                }).catch(function (error) {
-                    $scope.insurancePlan.error = getInsurancePlanErrorMessage(error);
-                }).finally(function () {
-                    $scope.insurancePlan.submitting = false;
-                });
+            var request = {
+                patientUuid: $scope.patientUuid,
+                beneficiaryAbhaId: $scope.getAbhaNumber($scope.patient),
+                policyNumber: $scope.getPatientAttribute('Insurance Number'),
+                payerName: $scope.getPatientAttribute('Insurance Company Name')
+            };
+            $scope.insurancePlan.submitting = true;
+            $scope.insurancePlan.error = null;
+            $scope.insurancePlan.message = null;
+
+            nhcxService.fetchInsurancePlans(request).then(function (response) {
+                var result = response.data || {};
+                $scope.insurancePlan.selectedRequest = result;
+                $scope.insurancePlan.message = 'Insurance plan request submitted successfully.';
+                return $scope.loadInsurancePlanRequests();
+            }).catch(function (error) {
+                $scope.insurancePlan.error = getInsurancePlanErrorMessage(error);
+            }).finally(function () {
+                $scope.insurancePlan.submitting = false;
+            });
         };
 
         $scope.loadInsurancePlanRequests = function () {
-            if (!$stateParams.patientUuid) {
+            if (!$scope.patientUuid) {
                 return;
             }
             $scope.insurancePlan.loading = true;
             $scope.insurancePlan.error = null;
-            return nhcxService.getInsurancePlanRequestsForPatient($stateParams.patientUuid).then(function (response) {
+            return nhcxService.getInsurancePlanRequestsForPatient($scope.patientUuid).then(function (response) {
                 $scope.insurancePlan.requests = angular.isArray(response.data) ? response.data : [];
             }).catch(function (error) {
                 $scope.insurancePlan.error = getInsurancePlanErrorMessage(error);
@@ -170,7 +175,7 @@ angular.module('bahmni.claims')
         }
 
         var getPatient = function () {
-            return patientService.getPatient($stateParams.patientUuid).then(function (patientResponse) {
+            return patientService.getPatient($scope.patientUuid).then(function (patientResponse) {
                 $scope.patient = patientResponse.data;
             });
         };
@@ -520,20 +525,22 @@ angular.module('bahmni.claims')
         };
 
         var init = function () {
-            if ($stateParams.patient !== null && $stateParams.patient !== undefined) {
+            if ($stateParams.patient) {
                 $scope.patientUuid = $stateParams.patient.uuid;
                 $scope.patient = $stateParams.patient;
-                getVisits();
-                $scope.loadClaims();
-                $scope.loadInsurancePlanRequests();
             }
 
             var urlParams = $location.$$search;
-            if (urlParams !== undefined && urlParams.patientUuid != null) {
+
+            if (urlParams && urlParams.patientUuid) {
                 $scope.patientUuid = urlParams.patientUuid;
             }
 
-            if ($scope.patient === undefined) {
+            if ($scope.patient) {
+                getVisits();
+                $scope.loadClaims();
+                $scope.loadInsurancePlanRequests();
+            } else if ($scope.patientUuid) {
                 getPatient().then(function () {
                     getVisits();
                     $scope.loadClaims();

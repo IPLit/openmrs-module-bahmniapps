@@ -75,66 +75,43 @@ angular.module('bahmni.claims').factory('nhcxService', ['$http', '$q', function 
         submitPreauth: function (request, files) {
             return postClaimRequest('/preauth', request, files);
         },
-
         submitCoverageEligibility: function (params) {
             return post('/coverage_eligibility', params);
         },
-
         submitClaim: function (request, files) {
             return postClaimRequest('/claim', request, files);
         },
-
         getStatus: function (correlationId) {
-            return get('/status', {
-                correlationId: correlationId
-            });
+            return get('/status', { correlationId: correlationId });
         },
-
         getPatientClaims: function (patientUuid) {
             return get('/patient/' + patientUuid);
         },
-
         previewBundle: function (params) {
             return post('/preview', params);
         },
-
         getClaimCommunications: function (claimTrackingId) {
             return get('/communication/claim/' + claimTrackingId);
         },
-
         uploadCommunicationDocument: function (communicationId, requestedDocumentId, file) {
             var params = {};
-
             if (requestedDocumentId) {
                 params.requestedDocumentId = requestedDocumentId;
             }
-
             return upload('/communication/' + communicationId + '/documents', file, params);
         },
-
         respondToCommunication: function (communicationId, request) {
             return post('/communication/' + communicationId + '/respond', request);
         },
-
         sendCommunication: function (request) {
             return post('/communication', request);
         },
-
-        fetchInsurancePlans: function (patientUuid) {
-            return post('/insurance-plans/request',
-                {
-                    patientUuid: patientUuid
-                }
-            );
+        fetchInsurancePlans: function (request) {
+            return $http.post('/nhcx-provider/nhcx/insurance-plans/request', request);
         },
         getInsurancePlanRequestsForPatient: function (patientUuid) {
-            return get('/insurance-plans',
-                {
-                    patientUuid: patientUuid
-                }
-            );
+            return get('/insurance-plans', { patientUuid: patientUuid });
         },
-
         getInsurancePlanRequest: function (correlationId) {
             return get('/insurance-plans/' + encodeURIComponent(correlationId));
         }
