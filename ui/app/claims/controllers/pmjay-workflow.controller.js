@@ -1,8 +1,7 @@
 'use strict';
 
 angular.module('bahmni.claims').controller('PmjayWorkflowController',
-    ['$scope', '$stateParams', '$interval', 'pmjayService', function ($scope, $stateParams, $interval, pmjayService) {
-        $scope.model = {patientUuid: $stateParams.patientUuid, schemeCode: 'PMJAY', documentMetadata: [], items: []};
+    ['$scope', '$stateParams', '$interval', 'pmjayService', 'mantraRdService', function ($scope, $stateParams, $interval, pmjayService, mantraRdService) {
         $scope.packages = [];
         $scope.documents = {
             preauth: [],
@@ -41,8 +40,9 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
         $scope.actionError = null;
         $scope.actionMessage = null;
         $scope.biometricConfig = {
-            captureMode: 'SIMULATOR',
-            deviceAvailable: false
+            captureMode: 'RD_SERVICE',
+            deviceAvailable: false,
+            deviceInfo: null
         };
         $scope.exemptions = {
             PREAUTH: {
@@ -261,21 +261,66 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
         };
 
         $scope.captureBiometric = function (type) {
-            $scope.biometricError = null;
-            $scope.biometricCaptureMessage = null;
-            $scope.biometric.authMode = type;
-            $scope.biometric.pidData = null;
-            $scope.biometric.captureStatus = 'NOT_STARTED';
-            $scope.biometric.isSimulated = false;
-
-            if ($scope.biometricConfig.captureMode === 'SIMULATOR') {
-                $scope.biometric.captureStatus = 'CAPTURED_SIMULATED';
-                $scope.biometric.isSimulated = true;
-                $scope.biometricCaptureMessage = type + ' capture simulated successfully.';
+            if ($scope.biometricBusy || $scope.busy) {
                 return;
             }
 
-            $scope.biometricError = 'RD Service integration is not configured.';
+            $scope.biometricError = null;
+            $scope.biometricCaptureMessage = null;
+
+            if (type !== 'FINGERPRINT') {
+                $scope.biometricError =
+                    'The connected Mantra MFS110 supports fingerprint capture only.';
+                return;
+            }
+
+            if (!$scope.biometricResult ||
+                !$scope.biometricResult.transactionId) {
+                $scope.biometricError =
+                    'Start PM-JAY biometric authentication before capturing a fingerprint.';
+                return;
+            }
+
+            if ($scope.biometric.authMode !== 'FINGERPRINT') {
+                $scope.biometricError =
+                    'The active authentication transaction is not configured for fingerprint.';
+                return;
+            }
+
+            $scope.biometric.pidData = null;
+            $scope.biometric.captureStatus = 'CAPTURING';
+            $scope.biometric.isSimulated = false;
+            $scope.biometricConfig.deviceAvailable = false;
+            $scope.biometricConfig.deviceInfo = null;
+            $scope.biometricBusy = true;
+
+            return mantraRdService.captureFingerprint().then(function (result) {
+                if (!result || !result.pidData) {
+                    throw new Error(
+                        'Mantra did not return fingerprint PID data.'
+                    );
+                }
+
+                $scope.biometric.pidData = result.pidData;
+                $scope.biometric.captureStatus = 'CAPTURED';
+
+                $scope.biometricConfig.deviceAvailable = true;
+                $scope.biometricConfig.deviceInfo = result.deviceInfo;
+
+                $scope.biometricCaptureMessage =
+                    'Fingerprint captured successfully. Please verify the beneficiary.';
+
+                return result;
+            }).catch(function (error) {
+                $scope.biometric.pidData = null;
+                $scope.biometric.captureStatus = 'FAILED';
+                $scope.biometricConfig.deviceAvailable = false;
+                $scope.biometricCaptureMessage = null;
+                $scope.biometricError = error.message || 'Unable to capture fingerprint using Mantra RD Service.';
+                throw error;
+            }).finally(function () {
+                $scope.biometricBusy = false;
+            });
         };
 
         $scope.checkFaceCapture = function () {
@@ -353,14 +398,20 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
             $scope.biometricError = null;
             $scope.biometricMessage = null;
             var payload = {
-                transactionId: $scope.biometricResult.transactionId,
-                patientUuid: $scope.model.patientUuid,
-                visitUuid: $scope.model.visitUuid,
-                process: process,
-                authMode: authMode,
-                pidData: $scope.biometric.pidData
+                transactionId: $scope.biometricResult.transactionId
             };
 
+            if (authMode === 'FACE_AUTH') {
+                payload.aadhaarNumber = $scope.biometric.aadhaarNumber;
+                payload.mobileNumber = $scope.biometric.mobileNumber;
+            } else {
+                if (!$scope.biometric.pidData) {
+                    $scope.biometricError = 'Biometric PID data is required.';
+                    return;
+                }
+
+                payload.pidData = $scope.biometric.pidData;
+            }
             return pmjayService.verifyBiometric(payload).then(function (response) {
                 var result = response.data;
                 if (!result || !result.id) {
@@ -776,4 +827,43 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
         function showBiometricError (error) {
             $scope.biometricError = (error.data && (error.data.error || error.data.message)) || 'Biometric authentication failed';
         }
+
+        function resetBiometricState (keepProcess) {
+            if (!keepProcess) {
+                $scope.biometric.process = 'PREAUTH';
+            }
+
+            $scope.biometricResult = null;
+            $scope.biometricVerified = false;
+            $scope.biometricMessage = null;
+            $scope.biometricError = null;
+            $scope.biometricCaptureMessage = null;
+
+            $scope.biometric.pidData = null;
+            $scope.biometric.aadhaarNumber = null;
+            $scope.biometric.mobileNumber = null;
+            $scope.biometric.captureStatus = 'NOT_STARTED';
+            $scope.biometric.isSimulated = false;
+
+            $scope.faceQrUrl = null;
+            $scope.faceCaptureResult = null;
+        }
+
+        function onAuthModeChanged (process, newMode, oldMode) {
+            if (newMode === oldMode) {
+                return;
+            }
+
+            $scope.biometric.process = process;
+            $scope.biometric.authMode = newMode;
+            resetBiometricState(true);
+        }
+
+        $scope.$watch('biometricModes.PREAUTH', function (newMode, oldMode) {
+            onAuthModeChanged('PREAUTH', newMode, oldMode);
+        });
+
+        $scope.$watch('biometricModes.DISCHARGE', function (newMode, oldMode) {
+            onAuthModeChanged('DISCHARGE', newMode, oldMode);
+        });
     }]);

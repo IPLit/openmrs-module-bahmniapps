@@ -303,16 +303,44 @@
                         <img ng-src="{{ faceQrUrl }}" alt="Face authentication QR code">
                     </div>
 
-                    <div class="form-group"
-                         ng-if="biometric.process === 'PREAUTH' && biometricResult && biometric.authMode !== 'FACE_AUTH'">
-                        <label for="preauthPidData">Captured PID data</label>
-                        <textarea id="preauthPidData" class="form-control" rows="3"
-                                  ng-model="biometric.pidData"
-                                  placeholder="Enter or paste captured PID data"></textarea>
+                    <div class="verification-card" ng-if="biometric.process === 'PREAUTH' && biometricResult && biometric.authMode === 'FINGERPRINT'">
+                        <h5>Mantra fingerprint authentication</h5>
+                        <p class="field-help">
+                            Place the beneficiary's finger on the connected Mantra MFS110 scanner.
+                        </p>
+
+                        <button type="button"
+                            class="btn btn-primary"
+                            ng-click="captureBiometric('FINGERPRINT')"
+                            ng-disabled="busy || biometricBusy">
+                            <i class="fa fa-fingerprint"></i>
+                            <span ng-if="biometric.captureStatus !== 'CAPTURING'">
+                                Capture fingerprint
+                            </span>
+                            <span ng-if="biometric.captureStatus === 'CAPTURING'">
+                                Capturing fingerprint...
+                            </span>
+                        </button>
+
+                        <div class="alert alert-success" ng-if="biometric.captureStatus === 'CAPTURED'">
+                            Fingerprint captured successfully. Proceed with beneficiary verification.
+                        </div>
+
+                        <div class="alert alert-danger" ng-if="biometric.captureStatus === 'FAILED'">
+                            Fingerprint capture failed. Please retry.
+                        </div>
+
+                        <p class="field-help" ng-if="biometricConfig.deviceAvailable">
+                            Connected device: {{ biometricConfig.deviceInfo.deviceModel || 'Mantra MFS110' }}
+                        </p>
                     </div>
 
-                    <div class="pmjay-field-grid"
-                         ng-if="biometric.process === 'PREAUTH' && biometricResult && biometric.authMode === 'FACE_AUTH'">
+                    <div class="alert alert-info" ng-if="biometric.process === 'PREAUTH' && biometricResult && biometric.authMode === 'IRIS'">
+                        The connected Mantra MFS110 is a fingerprint-only device.
+                        An iris-compatible RD Service is required for iris authentication.
+                    </div>
+
+                    <div class="pmjay-field-grid" ng-if="biometric.process === 'PREAUTH' && biometricResult && biometric.authMode === 'FACE_AUTH'">
                         <div class="form-group">
                             <label for="preauthAadhaar">Aadhaar number</label>
                             <input id="preauthAadhaar" type="password" class="form-control"
@@ -813,16 +841,46 @@
                         <img ng-src="{{ faceQrUrl }}" alt="Face authentication QR code">
                     </div>
 
-                    <div class="form-group"
-                         ng-if="biometric.process === 'DISCHARGE' && biometricResult && biometric.authMode !== 'FACE_AUTH'">
-                        <label for="dischargePidData">Captured PID data</label>
-                        <textarea id="dischargePidData" class="form-control" rows="3"
-                                  ng-model="biometric.pidData"
-                                  placeholder="Enter or paste captured PID data"></textarea>
+                    <div class="verification-card" ng-if="biometric.process === 'DISCHARGE' && biometricResult && biometric.authMode === 'FINGERPRINT'">
+                        <h5>Mantra fingerprint authentication</h5>
+                        <p class="field-help">
+                            Place the beneficiary's finger on the connected Mantra MFS110 scanner.
+                        </p>
+                        <button type="button"
+                                class="btn btn-primary"
+                                ng-click="captureBiometric('FINGERPRINT')"
+                                ng-disabled="busy || biometricBusy">
+
+                            <i class="fa fa-fingerprint"></i>
+
+                            <span ng-if="biometric.captureStatus !== 'CAPTURING'">
+                                Capture fingerprint
+                            </span>
+
+                            <span ng-if="biometric.captureStatus === 'CAPTURING'">
+                                Capturing fingerprint...
+                            </span>
+                        </button>
+
+                        <div class="alert alert-success" ng-if="biometric.captureStatus === 'CAPTURED'">
+                            Fingerprint captured successfully. Proceed with beneficiary verification.
+                        </div>
+
+                        <div class="alert alert-danger" ng-if="biometric.captureStatus === 'FAILED'">
+                            Fingerprint capture failed. Please retry.
+                        </div>
+
+                        <p class="field-help" ng-if="biometricConfig.deviceAvailable">
+                            Connected device: {{ biometricConfig.deviceInfo.deviceModel || 'Mantra MFS110' }}
+                        </p>
                     </div>
 
-                    <div class="pmjay-field-grid"
-                         ng-if="biometric.process === 'DISCHARGE' && biometricResult && biometric.authMode === 'FACE_AUTH'">
+                    <div class="alert alert-info" ng-if="biometric.process === 'DISCHARGE' && biometricResult && biometric.authMode === 'IRIS'">
+                        The connected Mantra MFS110 is a fingerprint-only device.
+                        An iris-compatible RD Service is required for iris authentication.
+                    </div>
+
+                    <div class="pmjay-field-grid" ng-if="biometric.process === 'DISCHARGE' && biometricResult && biometric.authMode === 'FACE_AUTH'">
                         <div class="form-group">
                             <label for="dischargeAadhaar">Aadhaar number</label>
                             <input id="dischargeAadhaar" type="password" class="form-control"
