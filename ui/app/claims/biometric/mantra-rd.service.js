@@ -1,6 +1,6 @@
 'use strict';
 
-angular.module('bahmni.claims').factory('mantraRdService', ['$q', '$window', 'mantraRdConfig', function ($q, $window, r) {
+angular.module('bahmni.claims').factory('mantraRdService', ['$q', '$window', 'mantraRdConfig', function ($q, $window, mantraRdConfig) {
     function parseXml (xmlText) {
         var parser = new $window.DOMParser();
         var xml = parser.parseFromString(xmlText, 'text/xml');
