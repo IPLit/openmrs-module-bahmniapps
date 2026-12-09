@@ -1,6 +1,6 @@
 'use strict';
 
-angular.module('bahmni.claims').factory('mantraRdService', ['$q', '$window', 'mantraRdConfig', function ($q, $window, mantraRdConfig) {
+angular.module('bahmni.claims').factory('mantraRdService', ['$q', '$window', 'mantraRdConfig', function ($q, $window, r) {
     function parseXml (xmlText) {
         var parser = new $window.DOMParser();
         var xml = parser.parseFromString(xmlText, 'text/xml');
@@ -51,7 +51,7 @@ angular.module('bahmni.claims').factory('mantraRdService', ['$q', '$window', 'ma
             return path;
         }
 
-        return config.baseUrl.replace(/\/$/, '') +
+        return mantraRdConfig.baseUrl.replace(/\/$/, '') +
             (path.charAt(0) === '/' ? path : '/' + path);
     }
 
@@ -60,7 +60,7 @@ angular.module('bahmni.claims').factory('mantraRdService', ['$q', '$window', 'ma
         var xhr = new $window.XMLHttpRequest();
 
         xhr.open(method, endpoint(path), true);
-        xhr.timeout = config.timeoutMs || 20000;
+        xhr.timeout = mantraRdConfig.timeoutMs || 20000;
 
         xhr.setRequestHeader('Accept', 'text/xml');
         if (body) {
@@ -85,7 +85,7 @@ angular.module('bahmni.claims').factory('mantraRdService', ['$q', '$window', 'ma
         xhr.onerror = function () {
             deferred.reject(new Error(
                 'Unable to connect to Mantra RD Service at ' +
-                config.baseUrl +
+                mantraRdConfig.baseUrl +
                 '. Check that the RD Service is running.'
             ));
         };
@@ -112,7 +112,7 @@ angular.module('bahmni.claims').factory('mantraRdService', ['$q', '$window', 'ma
     }
 
     function discoverDevice () {
-        return request('RDSERVICE', config.discoveryPath || '/')
+        return request('RDSERVICE', mantraRdConfig.discoveryPath || '/')
             .then(function (responseText) {
                 var xml = parseXml(responseText);
                 var rdService = findNode(xml, 'RDService');
@@ -200,7 +200,7 @@ angular.module('bahmni.claims').factory('mantraRdService', ['$q', '$window', 'ma
     }
 
     function captureFingerprint () {
-        if (!config.pidOptionsXml || !config.pidOptionsXml.trim()) {
+        if (!mantraRdConfig.pidOptionsXml || !mantraRdConfig.pidOptionsXml.trim()) {
             return $q.reject(new Error(
                 'Mantra PID options XML is not configured. ' +
                 'Add the approved NHCX fingerprint PidOptions XML to MANTRA_RD_CONFIG.'
@@ -209,7 +209,7 @@ angular.module('bahmni.claims').factory('mantraRdService', ['$q', '$window', 'ma
 
         return discoverDevice().then(function (device) {
             return getDeviceInfo(device.deviceInfoPath).then(function (deviceInfo) {
-                return request('CAPTURE', device.capturePath, config.pidOptionsXml).then(function (responseText) {
+                return request('CAPTURE', device.capturePath, mantraRdConfig.pidOptionsXml).then(function (responseText) {
                     var xml = parseXml(responseText);
                     var pidData = findNode(xml, 'PidData');
                     var resp = findNode(xml, 'Resp');
