@@ -672,15 +672,28 @@ angular.module('bahmni.claims')
         };
 
         $scope.getAbhaNumber = function (patient) {
-            if (!patient || !patient.identifiers) {
+            if (!patient) {
                 return null;
             }
 
-            var abhaIdentifier = patient.identifiers.find(function (identifier) {
-                return identifier.identifierType &&
-                    identifier.identifierType.display &&
-                    identifier.identifierType.display.toLowerCase() === 'abha number' &&
-                    !identifier.voided;
+            if (patient.extraIdentifiers) {
+                try {
+                    var extraIdentifiers = angular.isString(patient.extraIdentifiers)
+                        ? JSON.parse(patient.extraIdentifiers)
+                        : patient.extraIdentifiers;
+                    if (extraIdentifiers['ABHA Number']) {
+                        return extraIdentifiers['ABHA Number'];
+                    }
+                } catch (error) {
+                    console.error('Unable to parse extraIdentifiers:', error);
+                }
+            }
+
+            var identifiers = patient.identifiers || [];
+            var abhaIdentifier = identifiers.find(function (identifier) {
+                return identifier && !identifier.voided && identifier.identifierType &&
+                    ((identifier.identifierType.display || '').toLowerCase() === 'abha number' ||
+                    (identifier.identifierType.name || '').toLowerCase() === 'abha number');
             });
 
             return abhaIdentifier ? abhaIdentifier.identifier : null;
