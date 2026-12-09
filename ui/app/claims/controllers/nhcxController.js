@@ -177,6 +177,8 @@ angular.module('bahmni.claims')
         var getPatient = function () {
             return patientService.getPatient($scope.patientUuid).then(function (patientResponse) {
                 $scope.patient = patientResponse.data;
+                $scope.patientUuid = $scope.patient.uuid || $scope.patientUuid;
+                return $scope.patient;
             });
         };
         var getVisits = function () {
@@ -525,29 +527,42 @@ angular.module('bahmni.claims')
         };
 
         var init = function () {
-            if ($stateParams.patient) {
-                $scope.patientUuid = $stateParams.patient.uuid;
-                $scope.patient = $stateParams.patient;
+            var patientParam = $stateParams.patient;
+
+            $scope.patientUuid =
+                $stateParams.patientUuid ||
+                (patientParam && patientParam.uuid) ||
+                $location.search().patientUuid ||
+                null;
+
+            // Retain the navigation object temporarily.
+            if (patientParam && patientParam.uuid) {
+                $scope.patient = patientParam;
             }
 
-            var urlParams = $location.$$search;
-
-            if (urlParams && urlParams.patientUuid) {
-                $scope.patientUuid = urlParams.patientUuid;
+            if (!$scope.patientUuid) {
+                console.error('Patient UUID is missing.');
+                return;
             }
 
-            if ($scope.patient) {
-                getVisits();
-                $scope.loadClaims();
-                $scope.loadInsurancePlanRequests();
-            } else if ($scope.patientUuid) {
-                getPatient().then(function () {
-                    getVisits();
-                    $scope.loadClaims();
-                    $scope.loadInsurancePlanRequests();
-                });
-            }
+            // Always fetch the complete patient record.
+            getPatient().then(function () {
+                loadPatientDependentData();
+            }).catch(function (error) {
+                console.error('Unable to load complete patient details:', error);
+            });
         };
+
+        function loadPatientDependentData () {
+            if (!$scope.patient || !$scope.patient.uuid) {
+                return;
+            }
+
+            $scope.patientUuid = $scope.patient.uuid;
+            getVisits();
+            $scope.loadClaims();
+            $scope.loadInsurancePlanRequests();
+        }
 
         init();
 

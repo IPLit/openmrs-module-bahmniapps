@@ -61,17 +61,34 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
             }
         };
 
+        function getParentContext () {
+            var context = $scope.$parent;
+            while (context) {
+                if (context.patient ||
+                    context.patientUuid ||
+                    context.selectedVisitUuid ||
+                    context.getPatientAttribute) {
+                    return context;
+                }
+                context = context.$parent;
+            }
+            return $scope.$parent || {};
+        }
+
+        function getCurrentPatient () {
+            var context = getParentContext();
+            return $scope.patient || context.patient || null;
+        }
+
         function syncContext () {
-            var parentScope = $scope.$parent || {};
-            var patient = $scope.patient || parentScope.patient;
-
+            var context = getParentContext();
+            var patient = getCurrentPatient();
+            $scope.patient = patient;
             $scope.model.patientUuid =
-                $stateParams.patientUuid ||
-                parentScope.patientUuid ||
-                (patient && patient.uuid) ||
-                $scope.model.patientUuid;
+                ($stateParams && $stateParams.patientUuid) ||
+                (patient && patient.uuid) || context.patientUuid || $scope.model.patientUuid || null;
 
-            $scope.model.visitUuid = parentScope.selectedVisitUuid || $scope.model.visitUuid || null;
+            $scope.model.visitUuid = context.selectedVisitUuid || null;
             if (patient && $scope.getAbhaNumber) {
                 $scope.model.abhaId = $scope.getAbhaNumber(patient) || null;
             }
@@ -85,7 +102,27 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
             return patient;
         }
 
-        $scope.$watch('$parent.selectedVisitUuid', function (visitUuid, oldValue) {
+        var parentContext = getParentContext();
+
+        $scope.$watch(function () {
+            return getCurrentPatient();
+        }, function (patient) {
+            if (!patient) {
+                return;
+            }
+
+            syncContext();
+        });
+
+        $scope.$watch(function () {
+            return $stateParams && $stateParams.patientUuid;
+        }, function () {
+            syncContext();
+        });
+
+        $scope.$watch(function () {
+            return parentContext.selectedVisitUuid;
+        }, function (visitUuid, oldValue) {
             $scope.model.visitUuid = visitUuid || null;
 
             if (oldValue !== visitUuid) {
