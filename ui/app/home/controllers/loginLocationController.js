@@ -120,7 +120,7 @@ angular.module('bahmni.home')
                 $scope.errorMessageTranslateKey = null;
                 var deferrable = $q.defer();
 
-                sessionService.updateSession($scope.loginInfo.currentLocation, null).then(function () {
+                sessionService.updateSession($scope.loginInfo.currentLocation, $scope.selectedLocale).then(function () {
                     sessionService.loadCredentials().then(function () {
                         onSuccessfulAuthentication();
                         userService.savePreferences().then(

@@ -214,7 +214,7 @@ angular.module('bahmni.home')
                             $scope.locations = identifyLoginLocations(initialData.locations);
                             if ($scope.locations && $scope.locations.length === 1) {
                                 $scope.loginInfo.currentLocation = $scope.locations[0];
-                                sessionService.updateSession($scope.loginInfo.currentLocation, null).then(function () {
+                                sessionService.updateSession($scope.loginInfo.currentLocation, $scope.selectedLocale).then(function () {
                                     onSuccessfulAuthentication();
                                     $location.path(landingPagePath);
                                 });
