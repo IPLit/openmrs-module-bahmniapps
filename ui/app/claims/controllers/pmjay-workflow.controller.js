@@ -343,6 +343,14 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
 
                 $scope.biometricConfig.deviceAvailable = true;
                 $scope.biometricConfig.deviceInfo = result.deviceInfo;
+                $scope.biometricConfig.rdDiagnostics = {
+                    endpoint: result.endpoint,
+                    port: result.port,
+                    protocol: result.protocol,
+                    deviceTypeForWadh: result.deviceTypeForWadh,
+                    wadh: result.wadh,
+                    wadhInput: result.wadhInput
+                };
 
                 $scope.biometricCaptureMessage =
                     'Fingerprint captured successfully. Please verify the beneficiary.';
@@ -357,6 +365,28 @@ angular.module('bahmni.claims').controller('PmjayWorkflowController',
                 throw error;
             }).finally(function () {
                 $scope.biometricBusy = false;
+            });
+        };
+
+        $scope.scanMantraDevice = function () {
+            if ($scope.biometricBusy || $scope.busy) {
+                return;
+            }
+            $scope.biometricError = null;
+            $scope.biometricMessage = 'Scanning Mantra RD Service ports...';
+            return mantraRdService.scanRdPorts().then(function (devices) {
+                $scope.rdScanResults = devices;
+                if (!devices.length) {
+                    $scope.biometricError = 'No READY Mantra RD Service found on the configured ports/protocols.';
+                    $scope.biometricMessage = null;
+                    return devices;
+                }
+                $scope.biometricMessage = 'Found ' + devices.length + ' READY RD Service endpoint(s).';
+                return devices;
+            }).catch(function (error) {
+                $scope.biometricMessage = null;
+                $scope.biometricError = error.message || 'Unable to scan Mantra RD Service.';
+                throw error;
             });
         };
 

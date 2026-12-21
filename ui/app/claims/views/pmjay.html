@@ -333,6 +333,19 @@
                         <p class="field-help" ng-if="biometricConfig.deviceAvailable">
                             Connected device: {{ biometricConfig.deviceInfo.deviceModel || 'Mantra MFS110' }}
                         </p>
+                        <button type="button" class="btn btn-default"
+                                ng-click="scanMantraDevice()" ng-disabled="busy || biometricBusy">
+                            Diagnose RD Service ports
+                        </button>
+                        <div class="field-help" ng-if="biometricConfig.rdDiagnostics">
+                            RD endpoint: {{ biometricConfig.rdDiagnostics.endpoint }} |
+                            WADH device type: {{ biometricConfig.rdDiagnostics.deviceTypeForWadh }}
+                        </div>
+                    </div>
+
+                    <div class="field-help" ng-if="rdScanResults && rdScanResults.length">
+                        READY RD endpoints:
+                        <span ng-repeat="rd in rdScanResults">{{ rd.protocol }}://127.0.0.1:{{ rd.port }}{{$last ? '' : ', '}}</span>
                     </div>
 
                     <div class="alert alert-info" ng-if="biometric.process === 'PREAUTH' && biometricResult && biometric.authMode === 'IRIS'">
@@ -873,6 +886,14 @@
                         <p class="field-help" ng-if="biometricConfig.deviceAvailable">
                             Connected device: {{ biometricConfig.deviceInfo.deviceModel || 'Mantra MFS110' }}
                         </p>
+                        <button type="button" class="btn btn-default"
+                                ng-click="scanMantraDevice()" ng-disabled="busy || biometricBusy">
+                            Diagnose RD Service ports
+                        </button>
+                        <div class="field-help" ng-if="biometricConfig.rdDiagnostics">
+                            RD endpoint: {{ biometricConfig.rdDiagnostics.endpoint }} |
+                            WADH device type: {{ biometricConfig.rdDiagnostics.deviceTypeForWadh }}
+                        </div>
                     </div>
 
                     <div class="alert alert-info" ng-if="biometric.process === 'DISCHARGE' && biometricResult && biometric.authMode === 'IRIS'">
