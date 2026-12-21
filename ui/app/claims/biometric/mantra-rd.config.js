@@ -14,7 +14,7 @@ angular.module('bahmni.claims').constant('mantraRdConfig', {
     // We therefore preserve your current XML and insert the calculated WADH.
     // NHCX must still confirm that the remaining attributes are correct.
     pidOptionsXml: [
-        '<PidOptions ver="1.0" env="P">',
+        '<PidOptions ver="1.0" env="PP">',
         '  <Opts fCount="1" fType="2" iCount="0" pCount="0" format="0" pidVer="2.0" timeout="15000" wadh="{{WADH}}" posh="UNKNOWN" env="PP"/>',
         '</PidOptions>'
     ].join(''),
